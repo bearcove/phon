@@ -26,6 +26,27 @@
 #![cfg_attr(tailcall, feature(explicit_tail_calls))]
 #![allow(clippy::missing_safety_doc)]
 
+/// Continue to the next stencil: `tail!(phon_cont(cx))`.
+///
+/// With `--cfg tailcall` this is `become` (a guaranteed tail call); without it,
+/// an ordinary `return` of the call. `become` must stay inside a macro body:
+/// the parser feature-gates `become` before `#[cfg]` stripping, so a
+/// `#[cfg(tailcall)] become ...;` statement fails to compile on stable
+/// (E0658) even where the cfg is off. An unexpanded `macro_rules!` body is
+/// only tokens, so stable never parses it.
+#[cfg(tailcall)]
+macro_rules! tail {
+    ($f:ident($($arg:expr),* $(,)?)) => {
+        become $f($($arg),*)
+    };
+}
+#[cfg(not(tailcall))]
+macro_rules! tail {
+    ($f:ident($($arg:expr),* $(,)?)) => {
+        return $f($($arg),*)
+    };
+}
+
 #[repr(C)]
 pub struct Ctx {
     /// Current wire cursor.
@@ -445,10 +466,7 @@ pub unsafe extern "C" fn phon_stencil_scalar(cx: *mut Ctx) {
     }
 
     c.wire = src.add(size);
-    #[cfg(tailcall)]
-    become phon_cont(cx);
-    #[cfg(not(tailcall))]
-    phon_cont(cx);
+    tail!(phon_cont(cx));
 }
 
 /// Decode a grouped run of fixed-width scalars into disjoint memory segments,
@@ -495,10 +513,7 @@ pub unsafe extern "C" fn phon_stencil_scalar_run(cx: *mut Ctx) {
         segment_index += 1;
     }
 
-    #[cfg(tailcall)]
-    become phon_cont(cx);
-    #[cfg(not(tailcall))]
-    phon_cont(cx);
+    tail!(phon_cont(cx));
 }
 
 /// Decode an owned sequence into `base + field_offset`, then continue.
@@ -585,10 +600,7 @@ pub unsafe extern "C" fn phon_stencil_sequence(cx: *mut Ctx) {
     (info.from_raw_parts)(info.thunks_ctx, list, buffer, count, cap);
     c.prog = outer_prog;
 
-    #[cfg(tailcall)]
-    become phon_cont(cx);
-    #[cfg(not(tailcall))]
-    phon_cont(cx);
+    tail!(phon_cont(cx));
 }
 
 /// Decode a bulk byte run (non-UTF-8) into `base + field_offset`, then continue.
@@ -692,10 +704,7 @@ pub unsafe extern "C" fn phon_stencil_bytes(cx: *mut Ctx) {
     (info.from_raw_parts)(info.thunks_ctx, list, buffer, count, cap);
     c.prog = outer_prog;
 
-    #[cfg(tailcall)]
-    become phon_cont(cx);
-    #[cfg(not(tailcall))]
-    phon_cont(cx);
+    tail!(phon_cont(cx));
 }
 
 /// Decode a BORROWED, zero-copy byte run (`&str`/`&[u8]`) into `base +
@@ -767,10 +776,7 @@ pub unsafe extern "C" fn phon_stencil_borrow(cx: *mut Ctx) {
     c.wire = src.add(total);
     c.prog = outer_prog;
 
-    #[cfg(tailcall)]
-    become phon_cont(cx);
-    #[cfg(not(tailcall))]
-    phon_cont(cx);
+    tail!(phon_cont(cx));
 }
 
 /// Decode an `Option<T>` into `base + field_offset`, then continue.
@@ -844,10 +850,7 @@ pub unsafe extern "C" fn phon_stencil_option(cx: *mut Ctx) {
     c.base = outer_base;
     c.prog = outer_prog;
 
-    #[cfg(tailcall)]
-    become phon_cont(cx);
-    #[cfg(not(tailcall))]
-    phon_cont(cx);
+    tail!(phon_cont(cx));
 }
 
 /// Decode a `Result<T, E>` into `base + field_offset`, then continue.
@@ -934,10 +937,7 @@ pub unsafe extern "C" fn phon_stencil_result(cx: *mut Ctx) {
 
     c.prog = outer_prog;
 
-    #[cfg(tailcall)]
-    become phon_cont(cx);
-    #[cfg(not(tailcall))]
-    phon_cont(cx);
+    tail!(phon_cont(cx));
 }
 
 /// Decode an owning pointer (`Box<T>`, `Rc<T>`, `Arc<T>`) into
@@ -984,10 +984,7 @@ pub unsafe extern "C" fn phon_stencil_pointer(cx: *mut Ctx) {
 
     c.prog = outer_prog;
 
-    #[cfg(tailcall)]
-    become phon_cont(cx);
-    #[cfg(not(tailcall))]
-    phon_cont(cx);
+    tail!(phon_cont(cx));
 }
 
 /// Decode an opaque adapter field from a length-prefixed byte span, then continue.
@@ -1026,10 +1023,7 @@ pub unsafe extern "C" fn phon_stencil_opaque(cx: *mut Ctx) {
     c.wire = c.wire.add(len);
     c.prog = outer_prog;
 
-    #[cfg(tailcall)]
-    become phon_cont(cx);
-    #[cfg(not(tailcall))]
-    phon_cont(cx);
+    tail!(phon_cont(cx));
 }
 
 /// Decode one self-describing dynamic `Value`, then continue.
@@ -1054,10 +1048,7 @@ pub unsafe extern "C" fn phon_stencil_dynamic(cx: *mut Ctx) {
     c.wire = c.wire.add(consumed);
     c.prog = outer_prog;
 
-    #[cfg(tailcall)]
-    become phon_cont(cx);
-    #[cfg(not(tailcall))]
-    phon_cont(cx);
+    tail!(phon_cont(cx));
 }
 
 /// Call a precompiled recursive block at `base + offset`, then continue.
@@ -1078,10 +1069,7 @@ pub unsafe extern "C" fn phon_stencil_callblock(cx: *mut Ctx) {
     c.base = outer_base;
     c.prog = outer_prog;
 
-    #[cfg(tailcall)]
-    become phon_cont(cx);
-    #[cfg(not(tailcall))]
-    phon_cont(cx);
+    tail!(phon_cont(cx));
 }
 
 /// Decode an owned map into `base + field_offset`, then continue.
@@ -1208,10 +1196,7 @@ pub unsafe extern "C" fn phon_stencil_map(cx: *mut Ctx) {
     c.base = outer_base;
     c.prog = outer_prog;
 
-    #[cfg(tailcall)]
-    become phon_cont(cx);
-    #[cfg(not(tailcall))]
-    phon_cont(cx);
+    tail!(phon_cont(cx));
 }
 
 /// Decode an owned set into `base + field_offset`, then continue.
@@ -1290,10 +1275,7 @@ pub unsafe extern "C" fn phon_stencil_set(cx: *mut Ctx) {
     c.base = outer_base;
     c.prog = outer_prog;
 
-    #[cfg(tailcall)]
-    become phon_cont(cx);
-    #[cfg(not(tailcall))]
-    phon_cont(cx);
+    tail!(phon_cont(cx));
 }
 
 /// Decode a `#[repr(int)]` enum into the value at `base`, then continue.
@@ -1377,10 +1359,7 @@ pub unsafe extern "C" fn phon_stencil_enum(cx: *mut Ctx) {
     c.base = outer_base;
     c.prog = outer_prog;
 
-    #[cfg(tailcall)]
-    become phon_cont(cx);
-    #[cfg(not(tailcall))]
-    phon_cont(cx);
+    tail!(phon_cont(cx));
 }
 
 /// Write a reader-only field's default into `base + offset`, then continue.
@@ -1401,10 +1380,7 @@ pub unsafe extern "C" fn phon_stencil_default(cx: *mut Ctx) {
     // through `info.thunk` — no relocation.
     (info.thunk)(info.ctx, c.base.add(info.offset));
 
-    #[cfg(tailcall)]
-    become phon_cont(cx);
-    #[cfg(not(tailcall))]
-    phon_cont(cx);
+    tail!(phon_cont(cx));
 }
 
 /// Consume a writer-only value's wire bytes (writing nothing to memory), then
@@ -1433,10 +1409,7 @@ pub unsafe extern "C" fn phon_stencil_skipwire(cx: *mut Ctx) {
     c.wire = advanced;
     c.prog = outer_prog;
 
-    #[cfg(tailcall)]
-    become phon_cont(cx);
-    #[cfg(not(tailcall))]
-    phon_cont(cx);
+    tail!(phon_cont(cx));
 }
 
 /// Terminal stencil: stop, leaving `status` unchanged (0 = ok).
@@ -1776,10 +1749,7 @@ pub unsafe extern "C" fn phon_stencil_scalar_enc(cx: *mut EncCtx) {
     }
 
     c.out_pos += pad + size;
-    #[cfg(tailcall)]
-    become phon_econt(cx);
-    #[cfg(not(tailcall))]
-    phon_econt(cx);
+    tail!(phon_econt(cx));
 }
 
 /// Encode a grouped run of fixed-width scalars, then continue. Each segment
@@ -1830,10 +1800,7 @@ pub unsafe extern "C" fn phon_stencil_scalar_run_enc(cx: *mut EncCtx) {
         segment_index += 1;
     }
 
-    #[cfg(tailcall)]
-    become phon_econt(cx);
-    #[cfg(not(tailcall))]
-    phon_econt(cx);
+    tail!(phon_econt(cx));
 }
 
 /// Encode an owned sequence from `base + field_offset`, then continue.
@@ -1876,10 +1843,7 @@ pub unsafe extern "C" fn phon_stencil_sequence_enc(cx: *mut EncCtx) {
     c.base = outer_base;
     c.prog = outer_prog;
 
-    #[cfg(tailcall)]
-    become phon_econt(cx);
-    #[cfg(not(tailcall))]
-    phon_econt(cx);
+    tail!(phon_econt(cx));
 }
 
 /// Encode a bulk byte run (non-UTF-8) from `base + field_offset`, then continue.
@@ -1955,10 +1919,7 @@ pub unsafe extern "C" fn phon_stencil_bytes_enc(cx: *mut EncCtx) {
 
     c.prog = outer_prog;
 
-    #[cfg(tailcall)]
-    become phon_econt(cx);
-    #[cfg(not(tailcall))]
-    phon_econt(cx);
+    tail!(phon_econt(cx));
 }
 
 /// Encode an `Option<T>` from `base + field_offset`, then continue.
@@ -1996,10 +1957,7 @@ pub unsafe extern "C" fn phon_stencil_option_enc(cx: *mut EncCtx) {
     c.base = outer_base;
     c.prog = outer_prog;
 
-    #[cfg(tailcall)]
-    become phon_econt(cx);
-    #[cfg(not(tailcall))]
-    phon_econt(cx);
+    tail!(phon_econt(cx));
 }
 
 /// Encode a `Result<T, E>` from `base + field_offset`, then continue.
@@ -2049,10 +2007,7 @@ pub unsafe extern "C" fn phon_stencil_result_enc(cx: *mut EncCtx) {
     c.base = outer_base;
     c.prog = outer_prog;
 
-    #[cfg(tailcall)]
-    become phon_econt(cx);
-    #[cfg(not(tailcall))]
-    phon_econt(cx);
+    tail!(phon_econt(cx));
 }
 
 /// Encode an owning pointer (`Box<T>`, `Rc<T>`, `Arc<T>`) from
@@ -2077,10 +2032,7 @@ pub unsafe extern "C" fn phon_stencil_pointer_enc(cx: *mut EncCtx) {
     c.base = outer_base;
     c.prog = outer_prog;
 
-    #[cfg(tailcall)]
-    become phon_econt(cx);
-    #[cfg(not(tailcall))]
-    phon_econt(cx);
+    tail!(phon_econt(cx));
 }
 
 /// Encode an opaque adapter field as a length-prefixed byte span, then continue.
@@ -2117,10 +2069,7 @@ pub unsafe extern "C" fn phon_stencil_opaque_enc(cx: *mut EncCtx) {
 
     c.prog = outer_prog;
 
-    #[cfg(tailcall)]
-    become phon_econt(cx);
-    #[cfg(not(tailcall))]
-    phon_econt(cx);
+    tail!(phon_econt(cx));
 }
 
 /// Encode one self-describing dynamic `Value`, then continue.
@@ -2144,10 +2093,7 @@ pub unsafe extern "C" fn phon_stencil_dynamic_enc(cx: *mut EncCtx) {
     c.out_pos = out.len();
     c.prog = outer_prog;
 
-    #[cfg(tailcall)]
-    become phon_econt(cx);
-    #[cfg(not(tailcall))]
-    phon_econt(cx);
+    tail!(phon_econt(cx));
 }
 
 /// Call a precompiled recursive encode block at `base + offset`, then continue.
@@ -2165,10 +2111,7 @@ pub unsafe extern "C" fn phon_stencil_callblock_enc(cx: *mut EncCtx) {
     c.base = outer_base;
     c.prog = outer_prog;
 
-    #[cfg(tailcall)]
-    become phon_econt(cx);
-    #[cfg(not(tailcall))]
-    phon_econt(cx);
+    tail!(phon_econt(cx));
 }
 
 /// Encode an owned map from `base + field_offset`, then continue.
@@ -2222,10 +2165,7 @@ pub unsafe extern "C" fn phon_stencil_map_enc(cx: *mut EncCtx) {
     c.base = outer_base;
     c.prog = outer_prog;
 
-    #[cfg(tailcall)]
-    become phon_econt(cx);
-    #[cfg(not(tailcall))]
-    phon_econt(cx);
+    tail!(phon_econt(cx));
 }
 
 /// Encode an owned set from `base + field_offset`, then continue.
@@ -2266,10 +2206,7 @@ pub unsafe extern "C" fn phon_stencil_set_enc(cx: *mut EncCtx) {
     c.base = outer_base;
     c.prog = outer_prog;
 
-    #[cfg(tailcall)]
-    become phon_econt(cx);
-    #[cfg(not(tailcall))]
-    phon_econt(cx);
+    tail!(phon_econt(cx));
 }
 
 /// Encode a `#[repr(int)]` enum from the value at `base`, then continue.
@@ -2322,10 +2259,7 @@ pub unsafe extern "C" fn phon_stencil_enum_enc(cx: *mut EncCtx) {
         // A valid in-memory enum always matches; nothing to write otherwise.
         c.base = outer_base;
         c.prog = outer_prog;
-        #[cfg(tailcall)]
-        become phon_econt(cx);
-        #[cfg(not(tailcall))]
-        return phon_econt(cx);
+        tail!(phon_econt(cx));
     }
     let variant = &*found;
 
@@ -2346,10 +2280,7 @@ pub unsafe extern "C" fn phon_stencil_enum_enc(cx: *mut EncCtx) {
     c.base = outer_base;
     c.prog = outer_prog;
 
-    #[cfg(tailcall)]
-    become phon_econt(cx);
-    #[cfg(not(tailcall))]
-    phon_econt(cx);
+    tail!(phon_econt(cx));
 }
 
 /// Terminal encode stencil: stop. Mirrors `phon_stencil_done`.

@@ -9,8 +9,9 @@
 //!
 //! Prefer nightly with `--cfg tailcall` so the stencils chain via guaranteed
 //! tail calls (`become`); fall back to a stable, call-based compile when nightly
-//! is absent (both extract identically). When the tail-call build is used, set
-//! `--cfg phon_jit_tailcall` so the crate can report it.
+//! is absent or `PHON_JIT_STENCILS=stable` is set (both extract identically).
+//! When the tail-call build is used, set `--cfg phon_jit_tailcall` so the crate
+//! can report it.
 //!
 //! On every other target we emit an empty table; the portable threaded executor
 //! is the fallback there.
@@ -137,8 +138,13 @@ fn emit_arm64_macos(out: &Path, generated: &Path) {
     let src = Path::new("stencils/stencils.rs");
 
     // Prefer nightly tail-call stencils; fall back to stable call-based ones.
-    let tailcall =
-        nightly_available() && compile_object("rustc", &["+nightly"], src, &obj, &target, true);
+    // `PHON_JIT_STENCILS=stable` skips nightly even when it is installed, so the
+    // stable fallback can be built and tested on any host.
+    println!("cargo:rerun-if-env-changed=PHON_JIT_STENCILS");
+    let force_stable = env::var("PHON_JIT_STENCILS").as_deref() == Ok("stable");
+    let tailcall = !force_stable
+        && nightly_available()
+        && compile_object("rustc", &["+nightly"], src, &obj, &target, true);
     if tailcall {
         println!("cargo:rustc-cfg=phon_jit_tailcall");
     } else {
